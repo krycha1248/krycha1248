@@ -319,6 +319,31 @@ def validate_svg_file(path: Path, expected_theme: str) -> ParsedCard:
     )
 
 
+def info_line_signature(line: str) -> str:
+    """Normalize an info panel line so cache skew in dynamic stats does not cause false positives."""
+    stripped = line.strip()
+    if stripped and all(ch == " " or ("\u2581" <= ch <= "\u2588") for ch in stripped):
+        return "<sparkline>"
+
+    if stripped.startswith("─"):
+        title = stripped.strip("─ ").strip()
+        return f"HEADER:{title}"
+
+    if "|" in stripped:
+        cols = [part.strip().split(":", 1)[0].strip() for part in stripped.split("|")]
+        return "METRICS:" + "|".join(cols)
+
+    if ":" in stripped:
+        label, value = stripped.split(":", 1)
+        label = label.strip()
+        if label in (". Website", ". GitHub"):
+            clean_val = value.lstrip(". ").strip()
+            return f"STATIC:{label}={clean_val}"
+        return f"FIELD:{label}"
+
+    return f"RAW:{stripped}"
+
+
 def validate_pair(dark_path: Path, light_path: Path) -> None:
     dark = validate_svg_file(dark_path, expected_theme="dark")
     light = validate_svg_file(light_path, expected_theme="light")
@@ -331,8 +356,15 @@ def validate_pair(dark_path: Path, light_path: Path) -> None:
         raise ValidationError(
             f"ASCII line count mismatch: dark={len(dark.ascii_lines)}, light={len(light.ascii_lines)}"
         )
-    if dark.info_lines != light.info_lines:
-        raise ValidationError("Info panel text differs between dark and light SVG cards")
+
+    dark_sig = [info_line_signature(line) for line in dark.info_lines]
+    light_sig = [info_line_signature(line) for line in light.info_lines]
+    if dark_sig != light_sig:
+        raise ValidationError(
+            f"Info panel structure differs between dark and light SVG cards:\n"
+            f"  dark:  {dark_sig}\n"
+            f"  light: {light_sig}"
+        )
 
 
 def main(argv: list[str]) -> int:
