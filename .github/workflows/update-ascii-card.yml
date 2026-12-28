@@ -17,8 +17,8 @@ jobs:
 
       - name: Download SVG cards
         run: |
-          curl -fL "https://gh.crafter.run/krycha1248?theme=dark" -o dark_mode.svg
-          curl -fL "https://gh.crafter.run/krycha1248?theme=light" -o light_mode.svg
+          curl -fL "https://gh.crafter.run/krycha1248?theme=dark&cols=80" -o dark_mode.svg
+          curl -fL "https://gh.crafter.run/krycha1248?theme=light&cols=80" -o light_mode.svg
 
       - name: Validate SVG files
         run: |
