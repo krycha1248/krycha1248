@@ -17,39 +17,47 @@ jobs:
 
       - name: Download SVG cards
         run: |
-          curl -fL "https://gh.crafter.run/krycha1248?theme=dark&cols=80" -o dark_mode.svg
-          curl -fL "https://gh.crafter.run/krycha1248?theme=light&cols=80" -o light_mode.svg
+          set -euo pipefail
+          download_svg() {
+            local theme="$1"
+            local out="$2"
+            local meta
+            meta=$(curl -fsSL \
+              --proto '=https' \
+              --proto-redir '=https' \
+              --tlsv1.2 \
+              --max-redirs 3 \
+              --max-filesize 102400 \
+              --connect-timeout 10 \
+              --max-time 30 \
+              -w '%{content_type}\n%{url_effective}' \
+              "https://gh.crafter.run/krycha1248?theme=${theme}&cols=80" \
+              -o "$out")
+
+            local content_type url_effective
+            content_type=$(printf '%s\n' "$meta" | sed -n '1p')
+            url_effective=$(printf '%s\n' "$meta" | sed -n '2p')
+
+            if [[ "$content_type" != image/svg+xml* ]]; then
+              echo "Error: unexpected Content-Type for $theme: $content_type" >&2
+              exit 1
+            fi
+
+            if [[ "$url_effective" != https://gh.crafter.run/* ]]; then
+              echo "Error: unexpected redirect target for $theme: $url_effective" >&2
+              exit 1
+            fi
+          }
+
+          download_svg dark dark_mode.tmp.svg
+          download_svg light light_mode.tmp.svg
 
       - name: Validate SVG files
         run: |
-          for file in dark_mode.svg light_mode.svg; do
-            if [ ! -s "$file" ]; then
-              echo "Error: $file is empty!"
-              exit 1
-            fi
-
-            if ! grep -qi "<svg" "$file" || ! grep -qi "</svg>" "$file"; then
-              echo "Error: $file does not look like a valid SVG!"
-              exit 1
-            fi
-
-            if grep -Eqi "<script|javascript:|onload=|onerror=|<foreignObject|<image|href=\"http" "$file"; then
-              echo "Error: suspicious code or external reference detected in $file!"
-              exit 1
-            fi
-
-            if ! grep -qi "krycha1248" "$file"; then
-              echo "Error: missing handle krycha1248 in $file!"
-              exit 1
-            fi
-
-            size=$(wc -c < "$file")
-            if [ "$size" -lt 1000 ] || [ "$size" -gt 102400 ]; then
-              echo "Error: suspicious file size for $file ($size bytes)!"
-              exit 1
-            fi
-          done
-          echo "Both SVG files passed validation."
+          set -euo pipefail
+          python3 .github/scripts/validate_svg.py dark_mode.tmp.svg light_mode.tmp.svg
+          mv dark_mode.tmp.svg dark_mode.svg
+          mv light_mode.tmp.svg light_mode.svg
 
       - name: Commit and push if changed
         run: |
