@@ -1,0 +1,60 @@
+name: Update gh-ascii profile card
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-card:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Download SVG cards
+        run: |
+          curl -fL "https://gh.crafter.run/krycha1248?theme=dark" -o dark_mode.svg
+          curl -fL "https://gh.crafter.run/krycha1248?theme=light" -o light_mode.svg
+
+      - name: Validate SVG files
+        run: |
+          for file in dark_mode.svg light_mode.svg; do
+            if [ ! -s "$file" ]; then
+              echo "Error: $file is empty!"
+              exit 1
+            fi
+
+            if ! grep -qi "<svg" "$file" || ! grep -qi "</svg>" "$file"; then
+              echo "Error: $file does not look like a valid SVG!"
+              exit 1
+            fi
+
+            if grep -Eqi "<script|javascript:|onload=|onerror=|<foreignObject|<image|href=\"http" "$file"; then
+              echo "Error: suspicious code or external reference detected in $file!"
+              exit 1
+            fi
+
+            if ! grep -qi "krycha1248" "$file"; then
+              echo "Error: missing handle krycha1248 in $file!"
+              exit 1
+            fi
+
+            size=$(wc -c < "$file")
+            if [ "$size" -lt 1000 ] || [ "$size" -gt 102400 ]; then
+              echo "Error: suspicious file size for $file ($size bytes)!"
+              exit 1
+            fi
+          done
+          echo "Both SVG files passed validation."
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dark_mode.svg light_mode.svg
+          git diff --staged --quiet || (git commit -m "chore: update gh-ascii profile card" && git push)
+
